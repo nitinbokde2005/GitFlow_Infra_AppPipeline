@@ -1,0 +1,135 @@
+pool: rajnee-agent
+
+trigger: 
+ - main
+
+
+parameters:
+- name: environments
+  displayName: multiple enviroments
+  type: string
+  default: dev
+  values: 
+   - dev
+   - prod
+
+variables:
+  workingDirectory: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/${{ parameters.environments }}'
+  SERVICECONNECTION: 'rajnee-sc'
+  StorageAccountName: ${{ iif(eq(parameters.environments, 'dev'), 'dev01234', 'prod01234') }}
+  ContainerName: ${{ parameters.environments }}
+  statefile: '${{ parameters.environments }}.terraform.tfstate'
+
+
+stages:
+  - stage: Scan
+    jobs:
+      - job: 
+        displayName: tflint
+        steps:
+        - task: PowerShell@2
+          displayName: tflint
+          inputs:
+            targetType: 'inline'
+            script: |
+              cd "$(workingDirectory)"
+              
+              tflint --init
+              tflint --format=compact
+        - task: PowerShell@2
+          displayName: tfsec
+          inputs:
+            targetType: 'inline'
+            script: |
+              cd "$(workingDirectory)"
+              
+              tfsec . --format=default
+
+
+  - stage: TerraformInitandValidate
+    dependsOn: Scan
+    displayName: InitandValidate
+    jobs:
+      - job: InitandValidate
+        displayName: Validate
+        steps:
+        - task: TerraformTask@5
+          displayName: Init
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(workingDirectory)'
+            backendServiceArm: '$(SERVICECONNECTION)'
+            backendAzureRmStorageAccountName: '$(StorageAccountName)'
+            backendAzureRmContainerName: '$(ContainerName)'
+            backendAzureRmKey: '$(statefile)'
+        - task: TerraformTask@5
+          displayName: validate
+          inputs:
+            provider: 'azurerm'
+            command: 'validate'
+            workingDirectory: '$(workingDirectory)'
+
+  - stage: TerraformInitandPlan
+    dependsOn: TerraformInitandValidate
+    displayName: InitandPlan
+    jobs:
+      - job: InitandPlan
+        displayName: plan
+        steps:
+        - task: TerraformTask@5
+          displayName: init
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(workingDirectory)'
+            backendServiceArm: '$(SERVICECONNECTION)'
+            backendAzureRmStorageAccountName: '$(StorageAccountName)'
+            backendAzureRmContainerName: '$(ContainerName)'
+            backendAzureRmKey: '$(statefile)'
+        - task: TerraformTask@5
+          displayName: plan
+          inputs:
+            provider: 'azurerm'
+            command: 'plan'
+            workingDirectory: '$(workingDirectory)'
+            environmentServiceNameAzureRM: '$(SERVICECONNECTION)'
+  - stage: manualapprovalstage 
+    displayName: approval
+    jobs:
+      - job: manualapproval
+        pool: server
+        displayName: approvalmanually
+        steps:
+        - task: ManualValidation@1
+          displayName: validation
+          inputs:
+            notifyUsers: 'theer.rajni@gmail.com'
+            approvers: 'theer.rajni@gmail.com'
+            instructions: |
+              Please review the Terraform Plan.
+              Verify the infrastructure changes before proceeding.
+  - stage: terrafromapply
+    dependsOn: manualapprovalstage
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Applyjob
+        displayName: initandapply
+        steps: 
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(workingDirectory)'
+            backendServiceArm: '$(SERVICECONNECTION)'
+            backendAzureRmStorageAccountName: '$(StorageAccountName)'
+            backendAzureRmContainerName: '$(ContainerName)'
+            backendAzureRmKey: '$(statefile)'
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'apply'
+            workingDirectory: '$(workingDirectory)'
+            environmentServiceNameAzureRM: '$(SERVICECONNECTION)'
+        
+  
