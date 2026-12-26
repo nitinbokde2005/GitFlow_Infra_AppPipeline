@@ -53,6 +53,9 @@ jobs:
 
       - name: setup terraform
         uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
 
       #Azure OIDC Login
       - name: Azure Login
