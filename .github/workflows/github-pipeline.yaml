@@ -110,3 +110,55 @@ jobs:
         run: |
           Write-Host "Manual approval completed successfully"
           Write-Host "Terraform Apply can now start"
+
+  my_scan_job4:
+    name: terraform apply
+    runs-on: self-hosted
+    needs: my_scan_job3
+
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: PARENT_MODULE/Dev
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: setup terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+
+      # Azure OIDC Login
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+		  
+      # 4. Verify Azure Login
+      - name: Verify Azure Login
+        run: az account show
+
+      # 5. Download Terraform Plan Artifact
+      - name: Download Terraform Plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan
+          path: PARENT_MODULE/Dev
+
+      # 6. Terraform Init
+      - name: Terraform Init
+        run: terraform init
+
+      # 7. Terraform Apply
+      - name: Terraform Apply
+        run: terraform apply -auto-approve tfplan        
