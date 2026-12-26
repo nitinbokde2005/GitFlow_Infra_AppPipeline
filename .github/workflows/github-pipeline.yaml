@@ -72,7 +72,18 @@ jobs:
 
       # 9. Terraform Plan
       - name: Terraform Plan
-        run: terraform plan -no-color -input=false -out=tfplan      
+        run: terraform plan -no-color -input=false -out=tfplan
+
+      # 10. Upload Plan and Lock File
+      - name: Upload Terraform Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: |
+            PARENT_MODULE/Dev/tfplan
+            PARENT_MODULE/Dev/.terraform.lock.hcl
+          retention-days: 1
+          if-no-files-found: error
 
           
         
