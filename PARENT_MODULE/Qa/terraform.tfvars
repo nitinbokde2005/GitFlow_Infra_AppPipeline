@@ -82,7 +82,7 @@ nsg = {
         destination_port_range     = "80"
         source_address_prefix      = "*"
         destination_address_prefix = "*"
-      }
+      },
       {
         name                       = "Allow-HTTP"
         priority                   = 111
