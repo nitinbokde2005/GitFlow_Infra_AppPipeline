@@ -74,16 +74,16 @@ jobs:
       - name: Terraform Plan
         run: terraform plan -no-color -input=false -out=tfplan
 
+      - name: convert plan to text
+        run: terraform show -no-color tfplan | out-file tfplan.txt -Encoding UTF8
+
       # 10. Upload Plan and Lock File
       - name: Upload Terraform Plan Artifact
         uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
-          path: |
-            PARENT_MODULE/Dev/tfplan
-            PARENT_MODULE/Dev/.terraform.lock.hcl
-          retention-days: 1
-          if-no-files-found: error
+          path: PARENT_MODULE/Dev/tfplan
+
 
           
         
