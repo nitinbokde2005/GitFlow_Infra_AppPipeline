@@ -114,7 +114,7 @@ jobs:
   my_scan_job4:
     name: terraform apply
     runs-on: self-hosted
-    needs: my_scan_job3
+    needs: my_Manual_job3
 
     permissions:
       id-token: write
