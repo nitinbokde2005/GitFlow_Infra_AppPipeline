@@ -27,6 +27,11 @@ jobs:
         run: |
           $toolPath = "C:\Tools"
           Add-Content -Path $env:GITHUB_PATH -Value $toolPath
+      
+      #tfsec Security Scan
+      - name: tfsec Security Scan
+        run: tfsec.exe . --soft-fail
+        
           
 
 
