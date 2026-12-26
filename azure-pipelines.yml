@@ -1,0 +1,143 @@
+trigger: 
+- main
+
+pool: nitin-pool
+
+stages:
+# ---------------- TERRAFORM CI ----------------
+- stage: terraformCI
+  displayName: terraformCIstages
+  jobs:
+  - job: tfinitjobs
+    displayName: tfinitjobs
+    steps:
+    - task: TerraformInstaller@1
+      displayName: Terraform install
+      inputs:
+        terraformVersion: 'latest'
+    - task: TerraformTask@5
+      displayName: Terraform init
+      inputs:
+        provider: 'azurerm'
+        command: 'init'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev'
+        backendServiceArm: 'nitinSVC'
+        backendAzureRmResourceGroupName: 'backend-rg'
+        backendAzureRmStorageAccountName: 'staccdev1234'
+        backendAzureRmContainerName: 'dev'
+        backendAzureRmKey: 'dev.terraform.tfstate'
+
+    - task: TerraformTask@5
+      displayName: Terraform Validate
+      inputs:
+        provider: 'azurerm'
+        command: 'validate'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev'
+
+    - task: TerraformTask@5
+      displayName: Terraform Plan
+      inputs:
+        provider: 'azurerm'
+        command: 'plan'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev'
+        commandOptions: '-out=tfplan'
+        environmentServiceNameAzureRM: 'nitinSVC'
+
+    - task: PowerShell@2
+      displayName: Convert TFPlan to readable format
+      inputs:
+        targetType: 'inline'
+        script: 'terraform show -no-color tfplan > tfplan.txt'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev'
+
+    - task: PublishPipelineArtifact@1
+      displayName: PublishPipeline_tfplan 
+      inputs:
+        targetPath: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev/tfplan'
+        artifact: 'tfplan'
+        publishLocation: 'pipeline'
+
+    - task: PublishPipelineArtifact@1
+      displayName: PublishPipeline_tfplan-txt
+      inputs:
+        targetPath: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev/tfplan'
+        artifact: 'tfplan-txt'
+        publishLocation: 'pipeline'
+
+# ---------------- MANUAL VALIDATION ---------------
+
+- stage: manualvalidation
+  displayName: manual approval
+  dependsOn: terraformCI
+  condition: succeeded()
+  jobs:
+  - job: approval
+    displayName: Review Terraform Plan
+    pool: server
+
+    timeoutInMinutes: 1440
+    steps:
+    - task: ManualValidation@1
+      timeoutInMinutes: 1440
+      inputs:
+        notifyUsers: ''
+        instructions: |
+          Please review the Terraform Plan.
+          
+          1. Terraform plan completed successfully.
+          2. Review Terraform logs.
+          3. Check CREATE operations.
+          4. Check UPDATE operations.
+          5. Check DELETE / DESTROY operations.
+          6. Verify resource names and environments.
+          7. Verify there are no unexpected changes.
+        onTimeout: 'reject'
+
+# ---------------- TERRAFORM CD ----------------
+- stage: terraformCD
+  displayName: Terraform CD
+  dependsOn:
+    - terraformCI
+    - manualvalidation
+
+  condition: succeeded()
+
+  jobs:
+  - job: pipelineCD
+    displayName: Terraform Apply
+
+    steps:
+    - checkout: self
+
+    - task: TerraformInstaller@1
+      displayName: Terraform install
+      inputs:
+        terraformVersion: 'latest'
+
+    - task: DownloadPipelineArtifact@2
+      displayName: Download Terraform Plan
+      inputs:
+        buildType: 'current'
+        artifactName: 'tfplan'
+        targetPath: '$(Pipeline.Workspace)/tfplan'
+
+    - task: TerraformTask@5
+      displayName: Terraform Init
+      inputs:
+        provider: 'azurerm'
+        command: 'init'
+        backendServiceArm: 'nitinSVC'
+        backendAzureRmResourceGroupName: 'backend-rg'
+        backendAzureRmStorageAccountName: 'staccdev1234'
+        backendAzureRmContainerName: 'dev'
+        backendAzureRmKey: 'dev.terraform.tfstate'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev'
+
+    - task: TerraformTask@5
+      displayName: Terraform Apply
+      inputs:
+        provider: 'azurerm'
+        command: 'apply'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/PARENT_MODULE/Dev'
+        commandOptions: '-auto-approve "$(Pipeline.Workspace)/tfplan/tfplan"'
+        environmentServiceNameAzureRM: 'nitinSVC'
