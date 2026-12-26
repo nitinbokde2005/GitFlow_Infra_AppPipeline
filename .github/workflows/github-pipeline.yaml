@@ -35,6 +35,15 @@ jobs:
   my_scan_job2:
     name: terraform init , validate, plan
     runs-on: self-hosted
+    needs: my_scan_job1
+    
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: PARENT_MODULE/Dev
 
     steps:
       - name: Checkout Repository
