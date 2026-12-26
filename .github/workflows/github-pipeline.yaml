@@ -1,1 +1,32 @@
+name: github-pipeline
+on:
+  push:
+    branches:
+    - main
+    - release/*
+
+  workflow_dispatch:
+
+# GitHub OIDC Permissions
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  my_scan_job1:
+    name: Security Scan
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout Repository
+        uses: action/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: configure security tool path
+        run: |
+          $toolPath = "C:\Tools"
+          Add-Content -Path $env:GITHUB_PATH -Value $toolPath
+          
+
 
