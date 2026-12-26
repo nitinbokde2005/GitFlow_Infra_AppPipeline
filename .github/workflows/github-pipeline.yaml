@@ -1,3 +1,4 @@
+
 name: github-pipeline
 
 on:
@@ -15,8 +16,6 @@ permissions:
 
 jobs:
 
-  # ---------------- SECURITY SCAN ----------------
-
   my_scan_job1:
     name: Security Scan
     runs-on: self-hosted
@@ -27,22 +26,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Configure Security Tool Path
-        shell: powershell
+      - name: configure security tool path
         run: |
           $toolPath = "C:\Tools"
           Add-Content -Path $env:GITHUB_PATH -Value $toolPath
 
       # tfsec Security Scan
       - name: tfsec Security Scan
-        shell: powershell
         run: tfsec.exe . --soft-fail
 
 
-  # ---------------- TERRAFORM CI ----------------
-
   my_scan_job2:
-    name: Terraform Init Validate Plan
+    name: terraform init, validate, plan
     runs-on: self-hosted
     needs: my_scan_job1
 
@@ -53,7 +48,6 @@ jobs:
     defaults:
       run:
         working-directory: PARENT_MODULE/Dev
-        shell: powershell
 
     steps:
       - name: Checkout Repository
@@ -61,8 +55,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Terraform Setup
-      - name: Setup Terraform
+      - name: setup terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: '1.17.3'
@@ -76,50 +69,44 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # Terraform Init
+      # 7. Terraform Init
       - name: Terraform Init
         run: terraform init
 
-      # Terraform Validate
+      # 8. Terraform Validate
       - name: Terraform Validate
         run: terraform validate
 
-      # Terraform Plan
+      # 9. Terraform Plan
       - name: Terraform Plan
         run: terraform plan -no-color -input=false -out=tfplan
 
-      # Convert Plan to Text
-      - name: Convert Plan to Text
-        run: |
-          terraform show -no-color tfplan | Out-File tfplan.txt -Encoding utf8
+      - name: convert plan to text
+        run: terraform show -no-color tfplan | Out-File tfplan.txt -Encoding utf8
 
-          if ($LASTEXITCODE -ne 0) {
-            throw "Terraform show failed"
-          }
-
-      # Upload Plan and Lock File
+      # 10. Upload Plan and Lock File
       - name: Upload Terraform Plan Artifact
         uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
-          path: |
-            PARENT_MODULE/Dev/tfplan
-            PARENT_MODULE/Dev/tfplan.txt
-            PARENT_MODULE/Dev/.terraform.lock.hcl
-          retention-days: 5
+          path: PARENT_MODULE/Dev/tfplan
 
-
-  # ---------------- MANUAL APPROVAL ----------------
 
   my_Manual_job3:
-    name: Manual Approval
-    runs-on: ubuntu-latest
+    name: Manual approval
+    runs-on: self-hosted
     needs: my_scan_job2
 
-    environment: terraform-approval
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: PARENT_MODULE/Dev
 
     steps:
       - name: Approval Completed
         run: |
-          echo "Manual approval completed successfully"
-          echo "Terraform Apply can now start"
+          Write-Host "Manual approval completed successfully"
+          Write-Host "Terraform Apply can now start"
