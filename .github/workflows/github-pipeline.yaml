@@ -75,7 +75,8 @@ jobs:
         run: terraform plan -no-color -input=false -out=tfplan
 
       - name: convert plan to text
-        run: terraform show -no-color tfplan | out-file tfplan.txt -Encoding UTF8
+        run: terraform show -no-color tfplan | Out-File tfplan.txt -Encoding utf8
+        
 
       # 10. Upload Plan and Lock File
       - name: Upload Terraform Plan Artifact
