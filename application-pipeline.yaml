@@ -1,0 +1,90 @@
+trigger: none
+
+pool : nitin-pool
+
+stages:
+  - stage: build_stage
+    displayName: build the artifacts
+    jobs: 
+      - job: npm_installs
+        displayName: npm install
+        steps:
+        - task: UseNode@1
+          inputs:
+            versionSource: 'spec'
+            version: '24.x'
+        
+        - task: Npm@1
+          displayName: install npm    ## create node_module folder
+          inputs:
+            command: 'install'
+
+        - task: Npm@1
+          displayName: run NPM   ## create the dist folder
+          inputs:
+            command: 'custom'
+            customCommand: 'run build'
+
+        - task: PublishPipelineArtifact@1
+          displayName: publish app-artifacts
+          inputs:
+            targetPath: '$(System.DefaultWorkingDirectory)/dist'
+            artifact: 'app-artifact'
+            publishLocation: 'pipeline'
+           
+################################
+
+  - stage: deploy-stage
+    dependsOn: build_stage
+    condition: succeeded()
+    displayName: deploy_stage
+    jobs:
+      - job: manual_validation
+        displayName: manual validation
+        pool: server
+        steps:
+        - task: ManualValidation@1
+          inputs:
+            notifyUsers: 'ramkrishnanagpurkar24outloo.onmicrosoft.com'
+            approvers: 'ramkrishnanagpurkar24outloo.onmicrosoft.com'
+            instructions: |
+              Hello 
+                            
+               Please check if every is ok then approve .
+
+      - job: deploy_job
+        dependsOn: manual_validation 
+        condition: succeeded()
+        displayName: deploy job
+        steps:
+        - task: DownloadPipelineArtifact@2
+          displayName: dowloading artifact
+          inputs:
+            buildType: 'current'
+            artifactName: 'app-artifact'
+            targetPath: '$(Pipeline.Workspace)/dist'
+
+        - task: SSH@0
+          displayName: create directory
+          inputs:
+            sshEndpoint: 'ssh-dev'
+            runOptions: 'commands'
+            commands: 'sudo mkdir -p ~/deployment'
+            readyTimeout: '20000'
+
+        - task: CopyFilesOverSSH@0
+          displayName: file copy
+          inputs:
+            sshEndpoint: 'ssh-dev'
+            sourceFolder: '$(Pipeline.Workspace)/dist'
+            contents: '**'
+            targetFolder: '~/deployment'
+            readyTimeout: '20000'
+
+        - task: SSH@0
+          displayName: file copy to html path
+          inputs:
+            sshEndpoint: 'ssh-dev'
+            runOptions: 'commands'
+            commands: 'sudo cp -r ~/deployment/* /var/www/html/'
+            readyTimeout: '20000'
