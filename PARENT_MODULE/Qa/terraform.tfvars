@@ -84,7 +84,7 @@ nsg = {
         destination_address_prefix = "*"
       },
       {
-        name                       = "Allow-HTTP"
+        name                       = "Allow-HTTPS"
         priority                   = 111
         direction                  = "Inbound"
         access                     = "Allow"

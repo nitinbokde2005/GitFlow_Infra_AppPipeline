@@ -1,0 +1,160 @@
+
+name: github-pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - release/*
+
+  workflow_dispatch:
+
+# GitHub OIDC Permissions
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+
+  my_scan_job1:
+    name: Security Scan
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: configure security tool path
+        run: |
+          $toolPath = "C:\Tools"
+          Add-Content -Path $env:GITHUB_PATH -Value $toolPath
+
+      # tfsec Security Scan
+      - name: tfsec Security Scan
+        run: tfsec.exe . --soft-fail
+
+
+  my_scan_job2:
+    name: terraform init, validate, plan
+    runs-on: self-hosted
+    needs: my_scan_job1
+
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: PARENT_MODULE/Dev
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: setup terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+
+      # Azure OIDC Login
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 7. Terraform Init
+      - name: Terraform Init
+        run: terraform init
+
+      # 8. Terraform Validate
+      - name: Terraform Validate
+        run: terraform validate
+
+      # 9. Terraform Plan
+      - name: Terraform Plan
+        run: terraform plan -no-color -input=false -out=tfplan
+
+      - name: convert plan to text
+        run: terraform show -no-color tfplan | Out-File tfplan.txt -Encoding utf8
+
+      # 10. Upload Plan and Lock File
+      - name: Upload Terraform Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: PARENT_MODULE/Dev/tfplan
+
+
+  my_Manual_job3:
+    name: Manual approval
+    runs-on: self-hosted
+    needs: my_scan_job2
+
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: PARENT_MODULE/Dev
+
+    steps:
+      - name: Approval Completed
+        run: |
+          Write-Host "Manual approval completed successfully"
+          Write-Host "Terraform Apply can now start"
+
+  my_Apply_job4:
+    name: terraform apply
+    runs-on: self-hosted
+    needs: my_Manual_job3
+
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: PARENT_MODULE/Dev
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: setup terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+
+      # Azure OIDC Login
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 5. Download Terraform Plan Artifact
+      - name: Download Terraform Plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan
+          path: PARENT_MODULE/Dev
+
+      # 6. Terraform Init
+      - name: Terraform Init
+        run: terraform init
+
+      # 7. Terraform Apply
+      - name: Terraform Apply
+        run: terraform apply -auto-approve tfplan        
