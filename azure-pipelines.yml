@@ -4,7 +4,7 @@ trigger: none
 pool: nitin-pool
 
 parameters:
-- name: Environment
+ -name: Environment
   displayName: Select Environment
   type: string
   default: Dev
