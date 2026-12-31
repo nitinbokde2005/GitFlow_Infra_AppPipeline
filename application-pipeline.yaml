@@ -34,7 +34,7 @@ stages:
            
 ################################
 
-  - stage: deploy-stage
+  - stage: deploy_stage
     dependsOn: build_stage
     condition: succeeded()
     displayName: deploy_stage
@@ -45,8 +45,8 @@ stages:
         steps:
         - task: ManualValidation@1
           inputs:
-            notifyUsers: 'ramkrishnanagpurkar24outloo.onmicrosoft.com'
-            approvers: 'ramkrishnanagpurkar24outloo.onmicrosoft.com'
+            notifyUsers: 'ramkrishna.nagpurkar24@outlook.com'
+            approvers: 'ramkrishna.nagpurkar24@outlook.com'
             instructions: |
               Hello 
                             
@@ -65,20 +65,30 @@ stages:
             targetPath: '$(Pipeline.Workspace)/dist'
 
         - task: SSH@0
-          displayName: create directory
+          displayName: Create directory and set permissions
           inputs:
             sshEndpoint: 'ssh-dev'
             runOptions: 'commands'
-            commands: 'sudo mkdir -p ~/deployment'
+            commands: |
+              set -x
+              sudo mkdir -p ~/deployment
+
+              echo "Setting directory permissions..."
+              sudo chmod -R 755 ~/deployment
+
+              echo "Checking directory permissions..."
+              ls -ld ~/deployment
             readyTimeout: '20000'
 
         - task: CopyFilesOverSSH@0
-          displayName: file copy
+          displayName: Copy files to Linux VM
           inputs:
             sshEndpoint: 'ssh-dev'
             sourceFolder: '$(Pipeline.Workspace)/dist'
             contents: '**'
             targetFolder: '~/deployment'
+            cleanTargetFolder: false
+            overwrite: true
             readyTimeout: '20000'
 
         - task: SSH@0
